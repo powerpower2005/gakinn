@@ -1,0 +1,14 @@
+**
+!go.mod
+!go.sum
+!crds/
+!crds/**
+!internal/
+!internal/**
+!cmd/
+!cmd/gakinn-controller/
+!cmd/gakinn-controller/**
+!LICENSE
+!THIRD_PARTY_NOTICES
+!CONTRIBUTING.md
+!CONTRIBUTING.ko.md

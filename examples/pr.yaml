@@ -1,0 +1,5 @@
+project: preview
+base: 0.1.0
+source: github-actions
+counter: {type: none}
+format: "{{.Base}}-{{.Branch}}.{{.Commit}}"

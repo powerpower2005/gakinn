@@ -1,0 +1,19 @@
+language: en
+image: gakinn-controller:dev
+store:
+  type: git
+  remote: ""
+  credentialsSecretRef: ""
+sync:
+  interval: 60s
+  fullResyncInterval: 24h
+  products: []
+  projects: []
+  history:
+    mode: all
+    preserveLatest: true
+  pinned:
+    products: {}
+    projects: {}
+  cleanup:
+    enabled: false

@@ -1,0 +1,9 @@
+# Copy to .gakinn.yaml at the root of a local Git repository.
+project: client
+base: "0.3.2"
+format: "{{.Base}}-{{.Branch}}.{{.Revision}}.{{.Commit}}"
+source: local
+counter: {type: local, scope: project}
+store: {type: file}
+latest: {strategy: revision}
+record: version.json

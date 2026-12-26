@@ -1,0 +1,8 @@
+module github.com/powerpower2005/gakinn
+
+go 1.25.0
+
+require (
+	go.yaml.in/yaml/v3 v3.0.4
+	golang.org/x/sys v0.46.0
+)

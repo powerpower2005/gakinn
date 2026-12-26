@@ -1,0 +1,7 @@
+project: gakinn
+base: "0.1.0"
+source: github-actions
+counter: {type: git, remote: ../ci-data.git}
+store: {type: git, remote: ../ci-data.git}
+record: ../version.json
+format: "{{.Base}}-{{.BranchID}}.{{.Revision}}.{{.Commit}}"

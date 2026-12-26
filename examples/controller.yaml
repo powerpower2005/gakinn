@@ -1,0 +1,18 @@
+store:
+  type: git
+  remote: https://git.example.org/team/versions.git
+  credentialsSecretRef: versions-readonly
+sync:
+  interval: 60s
+  fullResyncInterval: 24h
+  products: [payment]
+  projects: []
+  history:
+    mode: latest
+    limit: 100
+    preserveLatest: true
+  pinned:
+    products:
+      payment: ["1.2.0"]
+  cleanup:
+    enabled: false

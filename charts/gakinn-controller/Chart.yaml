@@ -1,0 +1,6 @@
+apiVersion: v2
+name: gakinn-controller
+description: Read published records from a gakinn Git Store into one namespace
+type: application
+version: 0.1.0-dev
+appVersion: "0.1.0-dev"

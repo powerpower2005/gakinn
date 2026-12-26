@@ -1,0 +1,23 @@
+project: api
+source: auto
+base: 1.0.0
+format: "{{.Base}}-{{.Branch}}.{{.Revision}}.{{.Commit}}"
+counter:
+  type: git
+  remote: https://git.example.org/team/versions.git
+  scope: project
+store:
+  type: git
+  remote: https://git.example.org/team/versions.git
+latest: {strategy: revision}
+productPolicies:
+  payment:
+    revisionMode: auto
+    requiredComponents:
+      - name: api
+        project: api
+        artifacts: [{name: server, platform: linux/amd64}]
+      - worker
+exporters:
+  gitops: {type: kubernetes, mode: render, namespace: payments}
+  staging: {type: kubernetes, mode: create, namespace: payments, context: staging}

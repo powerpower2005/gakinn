@@ -1,0 +1,26 @@
+/.cache/
+/bin/
+/dist/
+/gakinn
+/gakinn.exe
+.gakinn/
+version.json
+*.gakinn.lock
+*.test
+coverage.out
+
+# Local CLI runs and CI fixtures
+/demo/
+/gakinn-bin
+/ci-data.git/
+/data.tar.gz
+/accepted/
+/product.lock.json
+
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+*.kubeconfig
+.DS_Store
+Thumbs.db

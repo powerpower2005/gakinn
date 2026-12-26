@@ -1,0 +1,96 @@
+name: Test gakinn
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+        env:
+          GAKINN_E2E: "1"
+      - if: runner.os == 'Linux'
+        run: |
+          go test -race ./...
+          GAKINN_STRESS=1 GAKINN_ISOLATED=1 GAKINN_DEFAULT_TIMEOUT=1 go test -v -count=1 ./integration -run TestTwentyProcesses
+          go run ./tools/package
+          (cd dist && sha256sum -c SHA256SUMS)
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-packages-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+      - uses: ./
+        with:
+          config: examples/pr.yaml
+  installed-package:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cli-packages-*
+          path: dist
+      - shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            Windows) os=windows; suffix=zip; exe=gakinn.exe ;;
+            macOS) os=darwin; suffix=tar.gz; exe=gakinn ;;
+            Linux) os=linux; suffix=tar.gz; exe=gakinn ;;
+          esac
+          case "$RUNNER_ARCH" in
+            ARM64) arch=arm64 ;;
+            X64) arch=amd64 ;;
+            *) exit 1 ;;
+          esac
+          cd "$(find dist -mindepth 1 -maxdepth 1 -type d | sort -t- -k3,3nr | head -1)"
+          file=$(ls gakinn_v*_${os}_${arch}.${suffix})
+          grep -F "  $file" SHA256SUMS > selected
+          if [ "$RUNNER_OS" = macOS ]; then shasum -a 256 -c selected; else sha256sum -c selected; fi
+          if [ "$suffix" = zip ]; then unzip "$file"; else tar xzf "$file"; fi
+          test -s LICENSE && test -s THIRD_PARTY_NOTICES && test -s CONTRIBUTING.md
+          test -s README.md && test -s README.ko.md && test -s CONTRIBUTING.ko.md
+          "./$exe" --version
+          "./$exe" --help | grep -F "Usage: gakinn"
+          "./$exe" --lang ko --help | grep -F "사용법: gakinn"
+          git init -q -b main
+          git -c user.name=CI -c user.email=ci@example.org commit --allow-empty -qm initial
+          printf '%s\n' 'project: demo' 'base: 1.0.0' 'source: local' 'counter: {type: local}' 'store: {type: file}' > .gakinn.yaml
+          v=$("./$exe" generate)
+          "./$exe" publish
+          test "$v" = "$("./$exe" latest --branch main)"
+  optional-kubernetes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: |
+          helm lint charts/gakinn-controller -f examples/controller.yaml
+          go install sigs.k8s.io/kind@v0.27.0
+          go build -o "$RUNNER_TEMP/bin/" ./cmd/...
+          export PATH="$RUNNER_TEMP/bin:$(go env GOPATH)/bin:$PATH"
+          docker build -f Dockerfile.controller -t gakinn-controller:dev .
+          bash integration/kind.sh

@@ -1,0 +1,110 @@
+# Read-only demonstration. Only the disposable bare repository is written.
+name: Parallel build acceptance
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      seed: ${{ steps.seed.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - run: |
+          git init --bare ci-data.git
+          go run ./cmd/gakinn --config examples/parallel.yaml store init
+          go run ./cmd/gakinn --config examples/parallel.yaml generate
+          tar czf data.tar.gz ci-data.git
+      - id: seed
+        uses: actions/upload-artifact@v4
+        with:
+          name: seed-${{ github.run_attempt }}
+          path: |
+            version.json
+            data.tar.gz
+          if-no-files-found: error
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux, windows]
+    runs-on: ${{ matrix.platform }}-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.seed }}
+          merge-multiple: true
+      - shell: bash
+        run: |
+          set -euo pipefail
+          go run ./tools/ci-check build
+          go build -o gakinn-bin ./cmd/gakinn
+          go test ./...
+      - id: binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: gakinn-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: gakinn-bin
+          if-no-files-found: error
+      - shell: bash
+        env:
+          URL: ${{ steps.binary.outputs.artifact-url }}
+        run: |
+          set -euo pipefail
+          go run ./cmd/gakinn --config examples/parallel.yaml append --name gakinn --type binary --platform ${{ matrix.platform }} --uri "$URL" --file gakinn-bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: accepted-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: version.json
+          if-no-files-found: error
+
+  collect:
+    needs: [prepare, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.seed }}
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: accepted-*
+          path: accepted
+      - shell: bash
+        run: |
+          set -euo pipefail
+          tar xzf data.tar.gz
+          cli=(go run ./cmd/gakinn --config examples/parallel.yaml)
+          for platform in linux windows; do
+            # A rerun of the prepare job starts a distinct build. Match the seed's run.
+            run=$(jq -er .run version.json)
+            found=false
+            while IFS= read -r file; do
+              if jq -e --arg run "$run" '.run == $run' "$file" >/dev/null; then
+                "${cli[@]}" append --from "$file"
+                found=true
+                break
+              fi
+            done < <(find accepted -path "*/accepted-$platform-*/version.json" | sort -Vr)
+            "$found"
+          done
+          go run ./tools/ci-check publish
+          "${cli[@]}" publish
+          "${cli[@]}" latest --branch main

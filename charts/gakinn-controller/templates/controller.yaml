@@ -1,0 +1,148 @@
+{{- $name := printf "%s-gakinn" .Release.Name -}}
+{{- $global := printf "%s-%s" .Release.Namespace $name -}}
+{{- $resources := list -}}
+{{- $crds := list -}}
+{{- if .Values.sync.products -}}
+{{- $resources = append $resources "productversions" -}}
+{{- $crds = append $crds "productversions.gakinn.io" -}}
+{{- end -}}
+{{- if .Values.sync.projects -}}
+{{- $resources = append $resources "buildversions" -}}
+{{- $crds = append $crds "buildversions.gakinn.io" -}}
+{{- end -}}
+{{- if not $resources }}{{ fail "Select sync.products or sync.projects" }}{{ end -}}
+{{- if not .Values.store.remote }}{{ fail "Set store.remote" }}{{ end -}}
+{{- $config := dict "store" .Values.store "sync" .Values.sync | toYaml -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-state
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-config
+data:
+  config.yaml: |
+{{ $config | indent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+rules:
+  - apiGroups: ["gakinn.io"]
+    resources: {{ $resources | toJson }}
+    verbs: {{ if .Values.sync.cleanup.enabled }}["get","create","list","delete"]{{ else }}["get","create"]{{ end }}
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["{{ $name }}-state"]
+    verbs: ["get","update"]
+  {{- if .Values.sync.cleanup.enabled }}
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["{{ $name }}-config"]
+    verbs: ["get"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $global }}
+rules:
+  - apiGroups: ["apiextensions.k8s.io"]
+    resources: ["customresourcedefinitions"]
+    resourceNames: {{ $crds | toJson }}
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $global }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $global }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: {{ $name }}}
+  template:
+    metadata:
+      labels: {app: {{ $name }}}
+      annotations:
+        checksum/config: {{ $config | sha256sum }}
+    spec:
+      serviceAccountName: {{ $name }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: controller
+          image: {{ .Values.image | quote }}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          env:
+            - {name: GAKINN_LANG, value: {{ .Values.language | quote }}}
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef: {fieldPath: metadata.namespace}
+            - {name: GAKINN_STATE, value: "{{ $name }}-state"}
+            - {name: GAKINN_CONFIG, value: "{{ $name }}-config"}
+            - {name: GAKINN_INSTALLATION, value: "{{ $global }}"}
+            - {name: HOME, value: /home/gakinn}
+          volumeMounts:
+            - {name: config, mountPath: /etc/gakinn, readOnly: true}
+            - {name: temp, mountPath: /tmp}
+            {{- if .Values.store.credentialsSecretRef }}
+            - {name: credentials, mountPath: /home/gakinn, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}-config
+        - name: temp
+          emptyDir: {}
+        {{- if .Values.store.credentialsSecretRef }}
+        - name: credentials
+          secret:
+            secretName: {{ .Values.store.credentialsSecretRef | quote }}
+            defaultMode: 0440
+            items:
+              - key: netrc
+                path: .netrc
+        {{- end }}

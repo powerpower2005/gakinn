@@ -1,0 +1,43 @@
+name: Bug report · 버그 제보
+description: Report an unexpected result with a minimal reproduction. 가상 데이터로 재현할 수 있는 문제를 알려 주세요.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security issues, follow [SECURITY.md](https://github.com/powerpower2005/gakinn/blob/main/SECURITY.md).
+        보안 취약점, 토큰, 실제 빌드 기록, 사내 URL은 이슈에 올리지 마세요.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit · 버전 또는 커밋
+      description: Run gakinn --version or provide the commit SHA. gakinn --version 결과 또는 커밋 SHA를 적어 주세요.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment · 실행 환경
+      placeholder: Windows amd64, Git, local counter, file store
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce · 재현 방법
+      description: Include the smallest configuration and command sequence using fake data. 가상 데이터로 최소 설정과 실행 순서를 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result · 기대 결과
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result and exit code · 실제 결과와 종료 코드
+      description: Remove secrets, private URLs and run IDs from output. 비밀 값, 비공개 주소, 실행 ID는 지워 주세요.
+    validations:
+      required: true

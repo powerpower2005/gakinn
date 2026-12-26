@@ -1,0 +1,29 @@
+name: gakinn build version
+description: Build gakinn from this action and generate a version for the checked-out commit
+inputs:
+  config:
+    description: Path to the checked-out project's gakinn configuration
+    required: false
+    default: .gakinn.yaml
+outputs:
+  version:
+    description: Full build version
+    value: ${{ steps.generate.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache-dependency-path: ${{ github.action_path }}/go.sum
+    - id: generate
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$RUNNER_TEMP/gakinn-bin"
+        (cd "$GITHUB_ACTION_PATH" && go build -o "$RUNNER_TEMP/gakinn-bin/gakinn" ./cmd/gakinn)
+        echo "$RUNNER_TEMP/gakinn-bin" >> "$GITHUB_PATH"
+        version=$("$RUNNER_TEMP/gakinn-bin/gakinn" --config "$CONFIG" generate)
+        printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
