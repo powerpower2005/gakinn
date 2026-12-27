@@ -24,6 +24,45 @@ func TestParallelWorkflow(t *testing.T) {
 		}
 	}
 }
+
+// Artifact platform names are part of the publish contract. The Linux
+// platform needs an Ubuntu runner.
+func TestParallelBuildRunners(t *testing.T) {
+	data, err := os.ReadFile("../.github/workflows/parallel.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workflow struct {
+		Jobs struct {
+			Build struct {
+				RunsOn   string `yaml:"runs-on"`
+				Strategy struct {
+					Matrix struct {
+						Include []struct{ Platform, Runner string }
+					}
+				}
+			}
+		}
+	}
+	if err := yaml.Unmarshal(data, &workflow); err != nil {
+		t.Fatal(err)
+	}
+	build := workflow.Jobs.Build
+	if build.RunsOn != "${{ matrix.runner }}" {
+		t.Fatalf("unexpected build runner expression %q", build.RunsOn)
+	}
+	expected := map[string]string{"linux": "ubuntu-latest", "windows": "windows-latest"}
+	for _, job := range build.Strategy.Matrix.Include {
+		if runner, ok := expected[job.Platform]; !ok || job.Runner != runner {
+			t.Fatalf("unexpected platform/runner pair %q/%q", job.Platform, job.Runner)
+		}
+		delete(expected, job.Platform)
+	}
+	if len(expected) != 0 {
+		t.Fatalf("missing build platforms: %v", expected)
+	}
+}
+
 func TestParallelAcceptance(t *testing.T) {
 	if os.Getenv("GAKINN_E2E") != "1" {
 		t.Skip("executable acceptance")

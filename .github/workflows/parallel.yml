@@ -35,8 +35,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [linux, windows]
-    runs-on: ${{ matrix.platform }}-latest
+        include:
+          - platform: linux
+            runner: ubuntu-latest
+          - platform: windows
+            runner: windows-latest
+    name: build (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
