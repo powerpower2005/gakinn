@@ -65,7 +65,11 @@ jobs:
           file=$(ls gakinn_v*_${os}_${arch}.${suffix})
           grep -F "  $file" SHA256SUMS > selected
           if [ "$RUNNER_OS" = macOS ]; then shasum -a 256 -c selected; else sha256sum -c selected; fi
-          if [ "$suffix" = zip ]; then unzip "$file"; else tar xzf "$file"; fi
+          if [ "$suffix" = zip ]; then
+            GAKINN_ZIP="$file" pwsh -NoProfile -NonInteractive -Command 'Expand-Archive -LiteralPath $env:GAKINN_ZIP -DestinationPath . -ErrorAction Stop'
+          else
+            tar xzf "$file"
+          fi
           test -s LICENSE && test -s THIRD_PARTY_NOTICES && test -s CONTRIBUTING.md
           test -s README.md && test -s README.ko.md && test -s CONTRIBUTING.ko.md
           "./$exe" --version
