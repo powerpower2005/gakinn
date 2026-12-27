@@ -53,7 +53,8 @@ func TestRejectWrongPluginResults(t *testing.T) {
 		if runtime.GOOS == "windows" {
 			dst += ".exe"
 		}
-		if e = os.Link(path, dst); e != nil {
+		// Windows keeps hard links to the running test binary locked during TempDir cleanup.
+		if runtime.GOOS == "windows" || os.Link(path, dst) != nil {
 			b, err := os.ReadFile(path)
 			if err != nil {
 				t.Fatal(err)

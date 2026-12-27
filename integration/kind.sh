@@ -87,7 +87,10 @@ chart=(helm --kube-context kind-gakinn-a --namespace isolate)
   --set store.remote=git://gakinn-git/data.git --set 'sync.products[0]=payment' --set 'sync.projects[0]=api' \
   --set sync.interval=3s --set sync.fullResyncInterval=7s --wait
 "${isolated[@]}" wait --for=create productversion/pv-payment-2 --timeout=120s
-kubectl --context kind-gakinn-a patch clusterrole isolate-isolated-gakinn --type=json \
+rbac=(kubectl --context kind-gakinn-a)
+role=isolate-isolated-gakinn
+original_rules=$("${rbac[@]}" get clusterrole "$role" -o json | jq -ce '{rules: .rules}')
+"${rbac[@]}" patch clusterrole "$role" --type=json \
   --patch '[{"op":"replace","path":"/rules/0/resourceNames","value":["buildversions.gakinn.io"]}]'
 blocked_product() {
   "${isolated[@]}" get configmap isolated-gakinn-state -o json | \
@@ -106,6 +109,10 @@ has_build() {
 for i in {1..40}; do if has_build; then break; fi; sleep 2; done
 has_build
 blocked_product
+
+# Undo the injected RBAC fault before Helm reapplies the ClusterRole.
+# Restoring the exact chart rules avoids a field ownership conflict with kubectl-patch.
+"${rbac[@]}" patch clusterrole "$role" --type=merge --patch "$original_rules"
 
 # Changing the URL cannot discard the trusted head before checking ancestry.
 "${chart[@]}" upgrade isolated "$repo/charts/gakinn-controller" --reuse-values \
